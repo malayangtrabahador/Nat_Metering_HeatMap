@@ -1,0 +1,13 @@
+{
+  "name": "LEYECO IV Net Metering Heat Map",
+  "short_name": "LEYECO HeatMap",
+  "description": "LEYECO IV Net Metering End-User Heat Map 2026",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0a0f1e",
+  "theme_color": "#0a0f1e",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

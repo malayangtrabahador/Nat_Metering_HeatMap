@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0f1e">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon.svg">
+<title>LEYECO IV — Net Metering Heat Map 2026</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<style>
+:root {
+  --bg:#0a0f1e; --panel:#0e1628; --border:#1e2d50;
+  --accent:#00e5ff; --accent2:#ff6b35; --accent3:#39ff14;
+  --text:#e0eaff; --muted:#5a7099; --card:#121e38;
+  --R:#00e5ff; --C:#ff6b35; --P:#a855f7;
+  --hh:52px; --bnh:58px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;width:100%;background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;overflow:hidden;touch-action:manipulation}
+
+/* HEADER */
+header{background:var(--panel);border-bottom:1px solid var(--border);height:var(--hh);display:flex;align-items:center;justify-content:space-between;padding:0 12px;flex-shrink:0;z-index:1000;position:relative}
+.hdr-left{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.logo{width:34px;height:34px;background:linear-gradient(135deg,var(--accent),#0070ff);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:0 0 14px rgba(0,229,255,.4);flex-shrink:0}
+.hdr-text{min-width:0}
+.hdr-title{font-size:13px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr-sub{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr-stats{display:flex;gap:8px;flex-shrink:0}
+.stat-pill{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:4px 10px;display:flex;flex-direction:column;align-items:flex-end}
+.stat-pill .v{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--accent);white-space:nowrap}
+.stat-pill .l{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+
+/* LAYOUT */
+.layout{display:flex;height:calc(100% - var(--hh));position:relative;overflow:hidden}
+
+/* SIDEBAR */
+.sidebar{width:272px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow:hidden}
+.sb-sec{padding:11px 13px;border-bottom:1px solid var(--border);flex-shrink:0}
+.sec-lbl{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.ctrl-group{display:flex;flex-direction:column;gap:7px}
+.ctrl-row{display:flex;align-items:center;gap:8px}
+.ctrl-lbl{font-size:10px;color:var(--muted);min-width:58px;flex-shrink:0}
+select{background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:4px;padding:5px 8px;font-size:11px;font-family:'Syne',sans-serif;cursor:pointer;flex:1;min-height:30px}
+select:focus{outline:none;border-color:var(--accent)}
+input[type=range]{flex:1;height:4px;accent-color:var(--accent);cursor:pointer}
+.tog-row{display:flex;gap:4px;flex:1}
+.tog-btn{flex:1;padding:5px 3px;border-radius:4px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:9px;font-family:'Syne',sans-serif;font-weight:700;cursor:pointer;text-align:center;text-transform:uppercase;transition:all .15s;min-height:28px}
+.tog-btn.on{background:rgba(0,229,255,.15);border-color:var(--accent);color:var(--accent)}
+.tog-btn.on-R{background:rgba(0,229,255,.15);border-color:var(--R);color:var(--R)}
+.tog-btn.on-C{background:rgba(255,107,53,.15);border-color:var(--C);color:var(--C)}
+.tog-btn.on-P{background:rgba(168,85,247,.15);border-color:var(--P);color:var(--P)}
+
+/* CUSTOMER LIST */
+.cust-list{flex:1;overflow-y:auto;padding:6px;-webkit-overflow-scrolling:touch}
+.cust-list::-webkit-scrollbar{width:3px}
+.cust-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.ci{padding:8px 10px;border-radius:6px;border:1px solid transparent;cursor:pointer;transition:all .12s;margin-bottom:3px}
+.ci:hover{background:var(--card);border-color:var(--border)}
+.ci.sel{background:rgba(0,229,255,.08);border-color:var(--accent)}
+.ci.hide{display:none}
+.ci-top{display:flex;align-items:center;gap:7px;margin-bottom:3px}
+.ci-badge{width:19px;height:19px;border-radius:4px;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.b-R{background:rgba(0,229,255,.2);color:var(--R)}
+.b-C{background:rgba(255,107,53,.2);color:var(--C)}
+.b-P{background:rgba(168,85,247,.2);color:var(--P)}
+.ci-name{font-size:10px;font-weight:600;flex:1;line-height:1.2}
+.ci-num{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);flex-shrink:0}
+.ci-stats{display:flex;gap:8px}
+.ci-stat{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted)}
+.ci-stat span{color:var(--accent)}
+
+/* MAP */
+#map{flex:1;background:#060c1a;z-index:1;touch-action:pan-x pan-y}
+
+/* RIGHT PANEL */
+.rpanel{width:224px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+.rp-sec{padding:11px 13px;border-bottom:1px solid var(--border);flex-shrink:0}
+.heat-grad{height:8px;border-radius:4px;background:linear-gradient(to right,#00f,#0f0,#ff0,#f80,red);margin-bottom:4px}
+.heat-lbls{display:flex;justify-content:space-between}
+.heat-lbl{font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--muted)}
+.cl-legend{display:flex;flex-direction:column;gap:6px}
+.cl-item{display:flex;align-items:center;gap:7px}
+.cl-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.cl-lbl{font-size:10px;color:var(--muted)}
+.cl-cnt{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text)}
+.mo-chart{flex:1;overflow-y:auto;padding:11px 13px;-webkit-overflow-scrolling:touch}
+.mo-chart::-webkit-scrollbar{width:3px}
+.mo-chart::-webkit-scrollbar-thumb{background:var(--border)}
+.mo-row{display:flex;align-items:center;gap:6px;margin-bottom:9px}
+.mo-name{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);width:24px;flex-shrink:0;text-transform:uppercase}
+.mo-track{flex:1;height:7px;background:var(--card);border-radius:4px;overflow:hidden}
+.mo-fill{height:100%;border-radius:4px;transition:width .4s ease}
+.mo-val{font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--muted);width:34px;text-align:right;flex-shrink:0}
+
+/* POPUP */
+.cpop .leaflet-popup-content-wrapper{background:var(--panel);border:1px solid var(--border);border-radius:10px;color:var(--text);box-shadow:0 6px 28px rgba(0,0,0,.7);padding:0}
+.cpop .leaflet-popup-tip{background:var(--panel)}
+.cpop .leaflet-popup-content{margin:0;min-width:220px;max-width:270px}
+.ph{padding:11px 14px 9px;border-bottom:1px solid var(--border)}
+.ph-name{font-size:12px;font-weight:700;margin-bottom:3px}
+.ph-addr{font-size:9px;color:var(--muted)}
+.pb{padding:9px 14px}
+.pr{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+.pk{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.pv{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:500}
+.pbars{margin-top:8px;border-top:1px solid var(--border);padding-top:7px}
+.pbar-lbl{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px}
+.bar-row{display:flex;gap:3px;align-items:flex-end;height:34px}
+.bw{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;height:100%;justify-content:flex-end}
+.bar{width:100%;border-radius:2px 2px 0 0;min-height:1px}
+.bar-lbl{font-family:'JetBrains Mono',monospace;font-size:7px;color:var(--muted)}
+
+/* MARKER */
+.cmark{width:28px;height:28px;border-radius:50%;border:2px solid;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.5);position:relative}
+.m-R{background:rgba(0,229,255,.25);border-color:var(--R);color:var(--R)}
+.m-C{background:rgba(255,107,53,.25);border-color:var(--C);color:var(--C)}
+.m-P{background:rgba(168,85,247,.25);border-color:var(--P);color:var(--P)}
+.pring{position:absolute;width:100%;height:100%;border-radius:50%;border:2px solid;animation:pulse 2s ease-out infinite;opacity:0;top:-2px;left:-2px}
+@keyframes pulse{0%{transform:scale(1);opacity:.6}100%{transform:scale(2.2);opacity:0}}
+
+/* ═══ MOBILE ═══ */
+.mob-stats{display:none;background:var(--card);border-bottom:1px solid var(--border);overflow-x:auto;-webkit-overflow-scrolling:touch;flex-shrink:0}
+.mob-stats-inner{display:flex;min-width:max-content;padding:6px 10px;gap:0}
+.ms-item{display:flex;flex-direction:column;align-items:center;min-width:88px;padding:0 10px;border-right:1px solid var(--border)}
+.ms-item:last-child{border-right:none}
+.ms-v{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--accent)}
+.ms-l{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;text-align:center}
+
+.bnav{display:none;position:fixed;bottom:0;left:0;right:0;height:var(--bnh);background:var(--panel);border-top:1px solid var(--border);z-index:900;align-items:center;justify-content:space-around;padding:0 4px;padding-bottom:env(safe-area-inset-bottom,0)}
+.bn-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;border-radius:8px;cursor:pointer;border:none;background:transparent;color:var(--muted);font-family:'Syne',sans-serif;transition:all .15s;min-height:44px}
+.bn-btn.on{color:var(--accent)}
+.bn-icon{font-size:20px;line-height:1}
+.bn-lbl{font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:800}
+.overlay.open{display:block}
+
+.sheet{display:none;position:fixed;bottom:var(--bnh);left:0;right:0;background:var(--panel);border-top:1px solid var(--border);border-radius:16px 16px 0 0;z-index:850;max-height:78vh;flex-direction:column;overflow:hidden}
+.sheet.open{display:flex}
+.sh-handle{width:36px;height:4px;background:var(--border);border-radius:2px;margin:10px auto 6px;flex-shrink:0}
+.sh-title{font-size:13px;font-weight:700;padding:0 16px 10px;flex-shrink:0;border-bottom:1px solid var(--border)}
+.sh-body{overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch;padding:14px}
+
+/* Mobile controls */
+.mc-group{display:flex;flex-direction:column;gap:12px}
+.mc-row{display:flex;align-items:center;gap:10px}
+.mc-lbl{font-size:11px;color:var(--muted);min-width:70px;flex-shrink:0}
+select.mc-sel{min-height:42px;font-size:13px;padding:6px 10px}
+.mt-row{display:flex;gap:6px;flex:1}
+.mt-btn{flex:1;padding:9px 4px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:10px;font-family:'Syne',sans-serif;font-weight:700;cursor:pointer;text-align:center;text-transform:uppercase;min-height:42px;transition:all .15s}
+.mt-btn.on{background:rgba(0,229,255,.15);border-color:var(--accent);color:var(--accent)}
+.mt-btn.on-R{background:rgba(0,229,255,.15);border-color:var(--R);color:var(--R)}
+.mt-btn.on-C{background:rgba(255,107,53,.15);border-color:var(--C);color:var(--C)}
+.mt-btn.on-P{background:rgba(168,85,247,.15);border-color:var(--P);color:var(--P)}
+input[type=range].mr{flex:1;height:6px;min-height:28px;accent-color:var(--accent)}
+
+/* Mobile customer item */
+.mci{padding:11px 13px;border-radius:8px;border:1px solid var(--border);cursor:pointer;margin-bottom:6px;background:var(--card);transition:all .12s}
+.mci:active{opacity:.7}
+.mci.sel{border-color:var(--accent);background:rgba(0,229,255,.08)}
+.mci.hide{display:none}
+
+/* Mobile chart */
+.mmo-row{display:flex;align-items:center;gap:8px;margin-bottom:11px}
+.mmo-name{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);width:28px;flex-shrink:0;text-transform:uppercase}
+.mmo-track{flex:1;height:10px;background:var(--card);border-radius:5px;overflow:hidden}
+.mmo-fill{height:100%;border-radius:5px;transition:width .4s ease}
+.mmo-val{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);width:38px;text-align:right;flex-shrink:0}
+
+.leaflet-control-attribution{display:none!important}
+.leaflet-control-zoom a{background:var(--panel)!important;color:var(--text)!important;border-color:var(--border)!important;width:32px!important;height:32px!important;line-height:32px!important}
+
+@media(max-width:768px){
+  .sidebar{display:none}
+  .rpanel{display:none}
+  .hdr-stats{display:none}
+  .mob-stats{display:flex}
+  .bnav{display:flex}
+  .layout{flex-direction:column;height:calc(100% - var(--hh) - 42px)}
+  #map{flex:1;height:100%}
+}
+@media(min-width:769px) and (max-width:1024px){
+  .sidebar{width:240px}
+  .rpanel{width:200px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hdr-left">
+    <div class="logo">⚡</div>
+    <div class="hdr-text">
+      <div class="hdr-title">LEYECO IV — Net Metering Heat Map 2026</div>
+      <div class="hdr-sub">Brgy. Lamak · Hilongos, Leyte · 26 Qualified End-Users</div>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;flex-shrink:0"><button onclick="openImport()" style="background:rgba(0,229,255,0.12);border:1px solid rgba(0,229,255,0.3);color:#00e5ff;border-radius:8px;padding:6px 13px;font-size:11px;font-weight:700;cursor:pointer;font-family:Syne,sans-serif;white-space:nowrap">📥 Import</button></div>
+    <div class="hdr-stats">
+    <div class="stat-pill"><div class="v" id="h-exp">—</div><div class="l">Exported kWh</div></div>
+    <div class="stat-pill"><div class="v" id="h-use">—</div><div class="l">Used kWh</div></div>
+    <div class="stat-pill"><div class="v" id="h-cap">—</div><div class="l">Capacity kW</div></div>
+  </div>
+</header>
+
+<!-- mobile stats strip -->
+<div class="mob-stats">
+  <div class="mob-stats-inner">
+    <div class="ms-item"><div class="ms-v" id="m-exp">—</div><div class="ms-l">Exported kWh</div></div>
+    <div class="ms-item"><div class="ms-v" id="m-use">—</div><div class="ms-l">Used kWh</div></div>
+    <div class="ms-item"><div class="ms-v" id="m-cap">—</div><div class="ms-l">Capacity kW</div></div>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- DESKTOP SIDEBAR -->
+  <div class="sidebar">
+    <div class="sb-sec">
+      <div class="sec-lbl">Display Controls</div>
+      <div class="ctrl-group">
+        <div class="ctrl-row">
+          <div class="ctrl-lbl">Month</div>
+          <select id="d-month" onchange="applyMonth(this.value)">
+            <option value="all">All (Jan–Mar)</option>
+            <option value="0">January 2026</option>
+            <option value="1">February 2026</option>
+            <option value="2">March 2026</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl">Metric</div>
+          <div class="tog-row">
+            <div class="tog-btn on" data-g="metric" data-v="exported" onclick="applyMetric(this)">Exp</div>
+            <div class="tog-btn" data-g="metric" data-v="used" onclick="applyMetric(this)">Used</div>
+            <div class="tog-btn" data-g="metric" data-v="capacity" onclick="applyMetric(this)">Cap</div>
+          </div>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl">Layers</div>
+          <div class="tog-row">
+            <div class="tog-btn on" data-layer="heat" onclick="toggleLayer(this)">Heat</div>
+            <div class="tog-btn on" data-layer="markers" onclick="toggleLayer(this)">Pins</div>
+          </div>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl">Class</div>
+          <div class="tog-row">
+            <div class="tog-btn on-ALL" data-g="class" data-v="ALL" onclick="applyClass(this)">All</div>
+            <div class="tog-btn" data-g="class" data-v="R" onclick="applyClass(this)">R</div>
+            <div class="tog-btn" data-g="class" data-v="C" onclick="applyClass(this)">C</div>
+            <div class="tog-btn" data-g="class" data-v="P" onclick="applyClass(this)">P</div>
+          </div>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl">Radius</div>
+          <input type="range" min="20" max="120" value="60" oninput="S.heatR=+this.value;renderHeat()">
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl">Blur</div>
+          <input type="range" min="5" max="50" value="25" oninput="S.heatB=+this.value;renderHeat()">
+        </div>
+      </div>
+    </div>
+    <div class="sb-sec" style="padding-bottom:5px"><div class="sec-lbl">End-Users — click to locate</div></div>
+    <div class="cust-list" id="d-clist"></div>
+  </div>
+
+  <div id="map"></div>
+
+  <!-- DESKTOP RIGHT PANEL -->
+  <div class="rpanel">
+    <div class="rp-sec">
+      <div class="sec-lbl">Customer Class</div>
+      <div class="cl-legend">
+        <div class="cl-item"><div class="cl-dot" style="background:var(--R)"></div><div class="cl-lbl">Residential (R)</div><div class="cl-cnt" id="cnt-R">—</div></div>
+        <div class="cl-item"><div class="cl-dot" style="background:var(--C)"></div><div class="cl-lbl">Commercial (C)</div><div class="cl-cnt" id="cnt-C">—</div></div>
+        <div class="cl-item"><div class="cl-dot" style="background:var(--P)"></div><div class="cl-lbl">Public / Institution</div><div class="cl-cnt" id="cnt-P">—</div></div>
+      </div>
+    </div>
+    <div class="rp-sec">
+      <div class="sec-lbl">Heatmap Scale</div>
+      <div class="heat-grad"></div>
+      <div class="heat-lbls"><span class="heat-lbl">Low</span><span class="heat-lbl">Medium</span><span class="heat-lbl">High</span></div>
+    </div>
+    <div class="rp-sec"><div class="sec-lbl">Monthly — <span id="d-metric-lbl">Exported kWh</span></div></div>
+    <div class="mo-chart" id="d-mochart"></div>
+  </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="bnav">
+  <button class="bn-btn on" id="bn-map" onclick="showMap()"><span class="bn-icon">🗺️</span><span class="bn-lbl">Map</span></button>
+  <button class="bn-btn" id="bn-ctrl" onclick="openSheet('ctrl')"><span class="bn-icon">🎛️</span><span class="bn-lbl">Controls</span></button>
+  <button class="bn-btn" id="bn-list" onclick="openSheet('list')"><span class="bn-icon">📋</span><span class="bn-lbl">Customers</span></button>
+  <button class="bn-btn" id="bn-stats" onclick="openSheet('stats')"><span class="bn-icon">📊</span><span class="bn-lbl">Stats</span></button>
+  <button class="bn-btn" onclick="openImport()"><span class="bn-icon">📥</span><span class="bn-lbl">Import</span></button>
+</div>
+
+<div class="overlay" id="overlay" onclick="closeSheet()"></div>
+
+<!-- CONTROLS SHEET -->
+<div class="sheet" id="sheet-ctrl">
+  <div class="sh-handle"></div>
+  <div class="sh-title">Display Controls</div>
+  <div class="sh-body">
+    <div class="mc-group">
+      <div class="mc-row">
+        <div class="mc-lbl">Month</div>
+        <select class="mc-sel" onchange="applyMonth(this.value);syncDesktopMonth(this.value)">
+          <option value="all">All (Jan–Mar)</option>
+          <option value="0">January 2026</option>
+          <option value="1">February 2026</option>
+          <option value="2">March 2026</option>
+        </select>
+      </div>
+      <div class="mc-row">
+        <div class="mc-lbl">Metric</div>
+        <div class="mt-row" id="m-metric">
+          <div class="mt-btn on" data-v="exported" onclick="mMetric(this)">Exported</div>
+          <div class="mt-btn" data-v="used" onclick="mMetric(this)">Used</div>
+          <div class="mt-btn" data-v="capacity" onclick="mMetric(this)">Capacity</div>
+        </div>
+      </div>
+      <div class="mc-row">
+        <div class="mc-lbl">Layers</div>
+        <div class="mt-row">
+          <div class="mt-btn on" data-layer="heat" onclick="mLayer(this)">Heatmap</div>
+          <div class="mt-btn on" data-layer="markers" onclick="mLayer(this)">Pins</div>
+        </div>
+      </div>
+      <div class="mc-row">
+        <div class="mc-lbl">Filter</div>
+        <div class="mt-row" id="m-class">
+          <div class="mt-btn on-ALL" data-v="ALL" onclick="mClass(this)">All</div>
+          <div class="mt-btn" data-v="R" onclick="mClass(this)">Res</div>
+          <div class="mt-btn" data-v="C" onclick="mClass(this)">Com</div>
+          <div class="mt-btn" data-v="P" onclick="mClass(this)">Pub</div>
+        </div>
+      </div>
+      <div class="mc-row">
+        <div class="mc-lbl">Heat Radius</div>
+        <input type="range" class="mr" min="20" max="120" value="60" oninput="S.heatR=+this.value;renderHeat()">
+      </div>
+      <div class="mc-row">
+        <div class="mc-lbl">Blur</div>
+        <input type="range" class="mr" min="5" max="50" value="25" oninput="S.heatB=+this.value;renderHeat()">
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- LIST SHEET -->
+<div class="sheet" id="sheet-list">
+  <div class="sh-handle"></div>
+  <div class="sh-title">End-Users — tap to locate on map</div>
+  <div class="sh-body" id="m-clist"></div>
+</div>
+
+<!-- STATS SHEET -->
+<div class="sheet" id="sheet-stats">
+  <div class="sh-handle"></div>
+  <div class="sh-title">Statistics & Monthly Breakdown</div>
+  <div class="sh-body">
+    <div style="margin-bottom:14px">
+      <div class="sec-lbl" style="margin-bottom:7px">Customer Class</div>
+      <div class="cl-legend">
+        <div class="cl-item"><div class="cl-dot" style="background:var(--R)"></div><div class="cl-lbl">Residential (R)</div><div class="cl-cnt" id="m-cnt-R">—</div></div>
+        <div class="cl-item"><div class="cl-dot" style="background:var(--C)"></div><div class="cl-lbl">Commercial (C)</div><div class="cl-cnt" id="m-cnt-C">—</div></div>
+        <div class="cl-item"><div class="cl-dot" style="background:var(--P)"></div><div class="cl-lbl">Public / Institution</div><div class="cl-cnt" id="m-cnt-P">—</div></div>
+      </div>
+    </div>
+    <div style="margin-bottom:14px">
+      <div class="sec-lbl" style="margin-bottom:6px">Heatmap Scale</div>
+      <div class="heat-grad" style="height:10px;border-radius:5px;margin-bottom:4px"></div>
+      <div class="heat-lbls"><span class="heat-lbl">Low</span><span class="heat-lbl">Medium</span><span class="heat-lbl">High</span></div>
+    </div>
+    <div class="sec-lbl" style="margin-bottom:9px">Monthly — <span id="m-metric-lbl">Exported kWh</span></div>
+    <div id="m-mochart"></div>
+  </div>
+</div>
+
+<script>
+// ─── DATA ───────────────────────────────────────────────────────────────
+const DATA = [{"count":1,"name":"CABAL, JUN CARLO A.","lat":10.4299,"lng":124.7281,"customer_class":"C","account_number":"03-0320-1136","address":"J. RIZAL ST., HINDANG, LEYTE","rated_capacity_kw":3.2,"monthly":[{"exported":0,"used":1241,"rec":1.1},{"exported":1,"used":1024,"rec":14.6},{"exported":230,"used":356,"rec":966.1},{},{},{},{},{},{},{},{},{}]},{"count":2,"name":"CABAL, ELPEDIO, JR.","lat":10.4515,"lng":124.7303,"customer_class":"R","account_number":"03-0307-0435","address":"BRGY. DOOS DEL NORTE, HINDANG, LEYTE","rated_capacity_kw":3.3,"monthly":[{"exported":323,"used":278,"rec":795.7},{"exported":153,"used":472,"rec":707.7},{"exported":270,"used":221,"rec":652.8},{},{},{},{},{},{},{},{},{}]},{"count":3,"name":"DE LA CRUZ, JIMMY / MARIA CLARA","lat":10.3743,"lng":124.7467,"customer_class":"R","account_number":"04-0413-0680","address":"GOMEZ EXT., HILONGOS, LEYTE","rated_capacity_kw":1.2,"monthly":[{"exported":32,"used":290,"rec":84.9},{"exported":39,"used":122,"rec":71.4},{"exported":43,"used":150,"rec":87.5},{},{},{},{},{},{},{},{},{}]},{"count":4,"name":"NUESTRA SEÑORA DELA ASUNCION PARISH","lat":10.4067,"lng":124.7819,"customer_class":"P","account_number":"04-0420-0180","address":"BRGY. CONCEPCION HILONGOS, LEYTE","rated_capacity_kw":3.36,"monthly":[{"exported":0,"used":651,"rec":0},{"exported":0,"used":603,"rec":0},{"exported":0,"used":604,"rec":0},{},{},{},{},{},{},{},{},{}]},{"count":5,"name":"LATIGAR, ELSIE / ABRAHAM","lat":10.7886,"lng":124.7767,"customer_class":"R","account_number":"01-0104-2205","address":"BRGY. BUNGA BAYBAY, LEYTE","rated_capacity_kw":8.1,"monthly":[{"exported":180,"used":72,"rec":81.1},{"exported":74,"used":106,"rec":56.7},{"exported":305,"used":44,"rec":80.6},{},{},{},{},{},{},{},{},{}]},{"count":6,"name":"ZAMORAS, IRENEAUS / SHIELA","lat":10.3710,"lng":124.7508,"customer_class":"C","account_number":"04-0414-0670","address":"M.L. FLORES ST HILONGOS, LEYTE","rated_capacity_kw":10.8,"monthly":[{"exported":120,"used":1680,"rec":1062.5},{"exported":120,"used":1400,"rec":933.3},{"exported":160,"used":1160,"rec":1169.8},{},{},{},{},{},{},{},{},{}]},{"count":7,"name":"MERCADO, ABELARDO C. / NILDA P.","lat":10.2831,"lng":124.7881,"customer_class":"C","account_number":"06-0605-0130","address":"SAN ISIDRO ST. MATALOM, LEYTE","rated_capacity_kw":3.15,"monthly":[{"exported":122,"used":156,"rec":278.3},{"exported":138,"used":154,"rec":266.5},{"exported":219,"used":142,"rec":363.3},{},{},{},{},{},{},{},{},{}]},{"count":8,"name":"VILLACORTE, RALPH NICKSON R.","lat":10.3293,"lng":124.7890,"customer_class":"R","account_number":"05-0503-0317","address":"J.RIZAL ST. INIGUIHAN, BATO, LEYTE","rated_capacity_kw":6,"monthly":[{"exported":281,"used":374,"rec":458},{"exported":374,"used":309,"rec":547.2},{"exported":507,"used":248,"rec":708.6},{},{},{},{},{},{},{},{},{}]},{"count":9,"name":"QUIAOIT, ARTURO","lat":10.2876,"lng":124.7872,"customer_class":"R","account_number":"06-0604-0096","address":"SAN ROQUE ST. MATALOM, LEYTE","rated_capacity_kw":3,"monthly":[{"exported":495,"used":189,"rec":631.6},{"exported":451,"used":124,"rec":570.3},{"exported":668,"used":70,"rec":735.7},{},{},{},{},{},{},{},{},{}]},{"count":10,"name":"MYUNG, KWANGSIK / MIRASOL E.","lat":10.3999,"lng":124.7412,"customer_class":"R","account_number":"04-0408-0234","address":"PRK HUMAY BRGY LAMAK HILONGOS, LEYTE","rated_capacity_kw":3.1,"monthly":[{"exported":116,"used":92,"rec":157.4},{"exported":105,"used":48,"rec":134.2},{"exported":143,"used":46,"rec":173.6},{},{},{},{},{},{},{},{},{}]},{"count":11,"name":"LASTIMADO, EDISON M. / FRITZIE R.","lat":10.3713,"lng":124.7432,"customer_class":"C","account_number":"04-0415-4256","address":"SEASIDE BRGY. ATABAY HILONGOS, LEYTE","rated_capacity_kw":10,"monthly":[{"exported":348,"used":1313,"rec":973.7},{"exported":354,"used":1164,"rec":931.8},{"exported":592,"used":857,"rec":1137.7},{},{},{},{},{},{},{},{},{}]},{"count":12,"name":"PABST, GARY LEON / AMALIA D.","lat":10.4986,"lng":124.7381,"customer_class":"R","account_number":"02-0219-0710","address":"NUEVA ST. BRGY TINAGO INOPACAN","rated_capacity_kw":24,"monthly":[{"exported":193,"used":463,"rec":1825.6},{"exported":175,"used":641,"rec":1700.8},{"exported":517,"used":209,"rec":2300.4},{},{},{},{},{},{},{},{},{}]},{"count":13,"name":"CAHIG, AVITO / JENNIFER B.","lat":10.6995,"lng":124.7991,"customer_class":"R","account_number":"01-0113-2659","address":"BRGY. SAN ISIDRO BAYBAY, LEYTE","rated_capacity_kw":15.4,"monthly":[{"exported":420,"used":1980,"rec":913.41},{"exported":500,"used":1460,"rec":865.67},{"exported":700,"used":1040,"rec":1140.63},{},{},{},{},{},{},{},{},{}]},{"count":14,"name":"RURAL BANK OF BATO, INC.","lat":10.3277,"lng":124.7892,"customer_class":"C","account_number":"05-0505-1890","address":"J. LUNA ST. BATO, LEYTE","rated_capacity_kw":14,"monthly":[{"exported":696,"used":379,"rec":1176.3},{"exported":593,"used":436,"rec":1072.7},{"exported":823,"used":281,"rec":1382},{},{},{},{},{},{},{},{},{}]},{"count":15,"name":"MEYER, EMMA O.","lat":10.6665,"lng":124.8177,"customer_class":"R","account_number":"01-0160-3811","address":"BRGY. GAAS BAYBAY CITY, LEYTE","rated_capacity_kw":8,"monthly":[{"exported":264,"used":143,"rec":449},{"exported":298,"used":90,"rec":409.3},{"exported":451,"used":80,"rec":579.5},{},{},{},{},{},{},{},{},{}]},{"count":16,"name":"LEYTE BAPTIST CLINIC","lat":10.3707,"lng":124.7555,"customer_class":"P","account_number":"04-0412-0830","address":"RV FULACHE ST. HILONGOS, LEYTE","rated_capacity_kw":50.5,"monthly":[{"exported":0,"used":17040,"rec":5569.2},{"exported":0,"used":17120,"rec":5246},{"exported":40,"used":14560,"rec":6516.4},{},{},{},{},{},{},{},{},{}]},{"count":17,"name":"BIBERA, REYNALDO M. / EVELYN D.","lat":10.3271,"lng":124.7897,"customer_class":"C","account_number":"05-0507-1538","address":"J. RIZAL ST., KALANGAMAN, BATO, LEYTE","rated_capacity_kw":12,"monthly":[{"exported":0,"used":1835,"rec":0},{"exported":182,"used":1414,"rec":553.8},{"exported":449,"used":1006,"rec":1065.6},{},{},{},{},{},{},{},{},{}]},{"count":18,"name":"BECK, ALMA L.","lat":10.3392,"lng":124.7786,"customer_class":"R","account_number":"04-0448-1685","address":"BRGY. BANTIGUE, HILONGOS, LEYTE","rated_capacity_kw":16,"monthly":[{"exported":102,"used":389,"rec":665.2},{"exported":147,"used":389,"rec":606.9},{"exported":307,"used":294,"rec":782.8},{},{},{},{},{},{},{},{},{}]},{"count":19,"name":"NANAY INDAYS BIRTHING CLINIC","lat":10.3695,"lng":124.7510,"customer_class":"C","account_number":"04-0414-3785","address":"CAPT. VILBAR ST. HILONGOS, LEYTE","rated_capacity_kw":10,"monthly":[{"exported":509,"used":591,"rec":935.4},{"exported":1022,"used":371,"rec":1372.2},{"exported":1212,"used":365,"rec":1578.8},{},{},{},{},{},{},{},{},{}]},{"count":20,"name":"JAGONOS, JERRY BOY F.","lat":10.3117,"lng":124.7924,"customer_class":"R","account_number":"06-0601-0016","address":"BRGY. PUNONG MATALOM, LEYTE","rated_capacity_kw":8,"monthly":[{"exported":483,"used":191,"rec":698},{"exported":432,"used":156,"rec":616.2},{"exported":560,"used":145,"rec":752.4},{},{},{},{},{},{},{},{},{}]},{"count":21,"name":"HOFFNER VON STYGGENEIN, FE G.","lat":10.6637,"lng":124.8489,"customer_class":"R","account_number":"01-0156-0085","address":"BRGY. BUTIGAN BAYBAY CITY, LEYTE","rated_capacity_kw":5,"monthly":[{"exported":145,"used":559,"rec":694.3},{"exported":135,"used":429,"rec":553.4},{"exported":170,"used":405,"rec":564.6},{},{},{},{},{},{},{},{},{}]},{"count":22,"name":"ESPERA, JUDIE ANN G.","lat":10.1868,"lng":124.7643,"customer_class":"R","account_number":"06-0626-1587","address":"BRGY. TAG-OS MATALOM, LEYTE","rated_capacity_kw":8,"monthly":[{"exported":423,"used":411,"rec":658.7},{"exported":628,"used":377,"rec":823.2},{"exported":1025,"used":282,"rec":1265.7},{},{},{},{},{},{},{},{},{}]},{"count":23,"name":"DE ASIS, MARY JANE C/O M VEL","lat":10.4294,"lng":124.7254,"customer_class":"R","account_number":"03-0320-1009","address":"ACOMPANADO ST., HINDANG, LEYTE","rated_capacity_kw":24,"monthly":[{"exported":182,"used":492,"rec":986.42},{"exported":184,"used":371,"rec":841.3},{"exported":418,"used":263,"rec":899.9},{},{},{},{},{},{},{},{},{}]},{"count":24,"name":"ABRANTES, JOSE RAMIL A. / MARIVIC","lat":10.4411,"lng":124.7321,"customer_class":"R","account_number":"03-0309-5481","address":"BRGY. TABOK HINDANG, LEYTE","rated_capacity_kw":6,"monthly":[{"exported":473,"used":427,"rec":895.61},{"exported":372,"used":276,"rec":542.59},{"exported":725,"used":192,"rec":879.31},{},{},{},{},{},{},{},{},{}]},{"count":25,"name":"LEGISLATIVE BLDG / A. VILLAHERMOSA","lat":10.3718,"lng":124.7475,"customer_class":"P","account_number":"04-0415-0641","address":"WESTERN POB., HILONGOS, LEYTE","rated_capacity_kw":20.4,"monthly":[{"exported":0,"used":0,"rec":0},{"exported":0,"used":0,"rec":0},{"exported":351,"used":870,"rec":857.9},{},{},{},{},{},{},{},{},{}]},{"count":26,"name":"RENTUZA, RICO C. / MYRA C.","lat":10.3700,"lng":124.7446,"customer_class":"C","account_number":"04-0415-0627","address":"BAYWALK WESTERN POB., HILONGOS, LEYTE","rated_capacity_kw":4.8,"monthly":[{"exported":0,"used":0,"rec":0},{"exported":0,"used":0,"rec":0},{"exported":818,"used":391,"rec":1208},{},{},{},{},{},{},{},{},{}]}];
+
+const MA = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const CC = {R:'#00e5ff',C:'#ff6b35',P:'#a855f7'};
+const S = { month:'all', metric:'exported', cls:'ALL', heat:true, pins:true, sel:null, heatR:60, heatB:25 };
+
+// ─── MAP ────────────────────────────────────────────────────────────────
+const map = L.map('map',{center:[10.49,124.77],zoom:10,zoomControl:true,tap:true,tapTolerance:15});
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19}).addTo(map);
+let HL=null;
+const MG=L.layerGroup().addTo(map);
+const MM={};
+
+// ─── HELPERS ────────────────────────────────────────────────────────────
+function gv(c,mo,me){
+  if(me==='capacity') return c.rated_capacity_kw;
+  const m=c.monthly;
+  if(mo==='all') return [0,1,2].reduce((s,i)=>s+(m[i][me]||0),0);
+  return m[+mo][me]||0;
+}
+function fk(n){return n>=1000?(n/1000).toFixed(1)+'k':(+n).toFixed(n<10?1:0)}
+function f2(n){return(+n).toLocaleString('en-PH',{maximumFractionDigits:1})}
+function vis(c){return S.cls==='ALL'||c.customer_class===S.cls}
+
+// ─── HEATMAP ────────────────────────────────────────────────────────────
+function renderHeat(){
+  if(HL){map.removeLayer(HL);HL=null}
+  if(!S.heat) return;
+  let mx=0;
+  DATA.forEach(c=>{if(vis(c)){const v=gv(c,S.month,S.metric);if(v>mx)mx=v}});
+  if(!mx) return;
+  const pts=DATA.filter(vis).map(c=>[c.lat,c.lng,gv(c,S.month,S.metric)/mx]);
+  HL=L.heatLayer(pts,{radius:S.heatR,blur:S.heatB,maxZoom:17,gradient:{0:'#00f',0.3:'#0f0',0.6:'#ff0',0.8:'#f80',1:'red'}}).addTo(map);
+}
+
+// ─── MARKERS ────────────────────────────────────────────────────────────
+function renderPins(){
+  MG.clearLayers(); Object.keys(MM).forEach(k=>delete MM[k]);
+  if(!S.pins) return;
+  DATA.forEach(c=>{
+    if(!vis(c)) return;
+    const col=CC[c.customer_class];
+    const icon=L.divIcon({className:'',html:`<div class="cmark m-${c.customer_class}"><div class="pring" style="border-color:${col}"></div><span>${c.count}</span></div>`,iconSize:[28,28],iconAnchor:[14,14]});
+    const mk=L.marker([c.lat,c.lng],{icon}).bindPopup(popup(c),{className:'cpop',maxWidth:270}).addTo(MG);
+    mk.on('click',()=>selectC(c.count));
+    MM[c.count]=mk;
+  });
+}
+
+// ─── POPUP (REC = kWh, FIXED) ────────────────────────────────────────────
+function popup(c){
+  const col=CC[c.customer_class];
+  const mos=c.monthly.slice(0,3);
+  const mxE=Math.max(...mos.map(m=>m.exported||0),1);
+  const bars=mos.map((m,i)=>{
+    const h=Math.max(2,Math.round(((m.exported||0)/mxE)*30));
+    return`<div class="bw"><div class="bar" style="height:${h}px;background:${(m.exported||0)>0?'#39ff14':'#1e2d50'}"></div><div class="bar-lbl">${MA[i]}</div></div>`;
+  }).join('');
+  const tE=mos.reduce((s,m)=>s+(m.exported||0),0);
+  const tU=mos.reduce((s,m)=>s+(m.used||0),0);
+  const tR=mos.reduce((s,m)=>s+(m.rec||0),0);
+  const cn=c.customer_class;
+  const cnm=cn==='R'?'Residential':cn==='C'?'Commercial':'Public / Institution';
+  return`<div>
+    <div class="ph"><div class="ph-name" style="color:${col}">${c.name}</div><div class="ph-addr">${c.address}</div></div>
+    <div class="pb">
+      <div class="pr"><span class="pk">Account</span><span class="pv">${c.account_number}</span></div>
+      <div class="pr"><span class="pk">Class</span><span class="pv" style="color:${col}">${cnm}</span></div>
+      <div class="pr"><span class="pk">Capacity</span><span class="pv">${c.rated_capacity_kw} kW ☀️</span></div>
+      <div class="pr"><span class="pk">Exported Q1</span><span class="pv" style="color:#39ff14">${f2(tE)} kWh</span></div>
+      <div class="pr"><span class="pk">Used Q1</span><span class="pv" style="color:#00e5ff">${f2(tU)} kWh</span></div>
+      <div class="pr"><span class="pk">REC Meter Q1</span><span class="pv" style="color:#ff6b35">${f2(tR)} kWh</span></div>
+      <div class="pbars">
+        <div class="pbar-lbl">Exported kWh — Jan / Feb / Mar</div>
+        <div class="bar-row">${bars}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ─── CUSTOMER LISTS ──────────────────────────────────────────────────────
+function buildLists(){
+  const unit=S.metric==='capacity'?'kW':'kWh';
+  // Desktop
+  const dc=document.getElementById('d-clist'); dc.innerHTML='';
+  DATA.forEach(c=>{
+    const v=gv(c,S.month,S.metric);
+    const d=document.createElement('div');
+    d.className=`ci${!vis(c)?' hide':''}${S.sel===c.count?' sel':''}`;
+    d.id=`dci${c.count}`;
+    d.innerHTML=`<div class="ci-top"><div class="ci-badge b-${c.customer_class}">${c.customer_class}</div><div class="ci-name">${c.name}</div><div class="ci-num">#${c.count}</div></div>
+    <div class="ci-stats"><div class="ci-stat"><span>${fk(v)}</span> ${unit}</div><div class="ci-stat" style="margin-left:auto">${c.rated_capacity_kw}kW</div></div>`;
+    d.onclick=()=>selectC(c.count);
+    dc.appendChild(d);
+  });
+  // Mobile
+  const mc=document.getElementById('m-clist'); mc.innerHTML='';
+  DATA.forEach(c=>{
+    const v=gv(c,S.month,S.metric);
+    const col=CC[c.customer_class];
+    const d=document.createElement('div');
+    d.className=`mci${!vis(c)?' hide':''}${S.sel===c.count?' sel':''}`;
+    d.id=`mci${c.count}`;
+    d.innerHTML=`<div class="ci-top"><div class="ci-badge b-${c.customer_class}">${c.customer_class}</div><div class="ci-name" style="font-size:12px">${c.name}</div><div class="ci-num">#${c.count}</div></div>
+    <div style="font-size:10px;color:var(--muted);margin-top:2px">${c.address}</div>
+    <div class="ci-stats" style="margin-top:4px"><div class="ci-stat"><span style="color:${col}">${fk(v)}</span> ${unit}</div><div class="ci-stat" style="margin-left:auto">${c.rated_capacity_kw} kW ☀️</div></div>`;
+    d.onclick=()=>{selectC(c.count);closeSheet()};
+    mc.appendChild(d);
+  });
+}
+
+function selectC(n){
+  S.sel=n;
+  document.querySelectorAll('.ci').forEach(e=>e.classList.remove('sel'));
+  document.querySelectorAll('.mci').forEach(e=>e.classList.remove('sel'));
+  const de=document.getElementById(`dci${n}`), me=document.getElementById(`mci${n}`);
+  if(de){de.classList.add('sel');de.scrollIntoView({behavior:'smooth',block:'nearest'})}
+  if(me) me.classList.add('sel');
+  if(MM[n]){map.setView([DATA[n-1].lat,DATA[n-1].lng],14,{animate:true});MM[n].openPopup()}
+}
+
+// ─── STATS ───────────────────────────────────────────────────────────────
+function updateStats(){
+  let tE=0,tU=0,tC=0;
+  DATA.forEach(c=>{
+    if(!vis(c)) return;
+    tC+=c.rated_capacity_kw;
+    const mi=S.month;
+    if(mi==='all'){[0,1,2].forEach(i=>{tE+=c.monthly[i].exported||0;tU+=c.monthly[i].used||0})}
+    else{tE+=c.monthly[+mi].exported||0;tU+=c.monthly[+mi].used||0}
+  });
+  const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
+  set('h-exp',f2(tE)); set('h-use',f2(tU)); set('h-cap',f2(tC));
+  set('m-exp',f2(tE)); set('m-use',f2(tU)); set('m-cap',f2(tC));
+  ['R','C','P'].forEach(cl=>{
+    const n=DATA.filter(c=>c.customer_class===cl&&vis(c)).length;
+    set(`cnt-${cl}`,n); set(`m-cnt-${cl}`,n);
+  });
+}
+
+// ─── MONTHLY CHARTS ──────────────────────────────────────────────────────
+function updateCharts(){
+  const me=S.metric==='capacity'?'exported':S.metric;
+  const lbl=me==='exported'?'Exported kWh':'Energy Used kWh';
+  const grad=me==='exported'?'linear-gradient(90deg,#39ff14,#00cc11)':'linear-gradient(90deg,#00e5ff,#0070ff)';
+  ['d-metric-lbl','m-metric-lbl'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=lbl});
+  const tots=Array(12).fill(0);
+  DATA.forEach(c=>{if(!vis(c)) return; c.monthly.forEach((m,i)=>{tots[i]+=(m[me]||0)})});
+  const mx=Math.max(...tots,1);
+  const dHtml=tots.map((v,i)=>`<div class="mo-row"><div class="mo-name">${MA[i]}</div><div class="mo-track"><div class="mo-fill" style="width:${(v/mx*100).toFixed(1)}%;background:${grad}"></div></div><div class="mo-val">${v>0?fk(v):'—'}</div></div>`).join('');
+  const mHtml=tots.map((v,i)=>`<div class="mmo-row"><div class="mmo-name">${MA[i]}</div><div class="mmo-track"><div class="mmo-fill" style="width:${(v/mx*100).toFixed(1)}%;background:${grad}"></div></div><div class="mmo-val">${v>0?fk(v):'—'}</div></div>`).join('');
+  const dc=document.getElementById('d-mochart'); if(dc) dc.innerHTML=dHtml;
+  const mc=document.getElementById('m-mochart'); if(mc) mc.innerHTML=mHtml;
+}
+
+// ─── FULL RENDER ─────────────────────────────────────────────────────────
+function render(){renderHeat();renderPins();buildLists();updateStats();updateCharts()}
+
+// ─── DESKTOP CONTROL HANDLERS ────────────────────────────────────────────
+function applyMonth(v){S.month=v;render()}
+function syncDesktopMonth(v){const s=document.getElementById('d-month');if(s)s.value=v}
+
+function applyMetric(btn){
+  document.querySelectorAll('[data-g="metric"]').forEach(b=>{b.className='tog-btn'});
+  btn.classList.add('on');
+  S.metric=btn.dataset.v; render();
+}
+
+function toggleLayer(btn){
+  btn.classList.toggle('on');
+  if(btn.dataset.layer==='heat') S.heat=btn.classList.contains('on');
+  else S.pins=btn.classList.contains('on');
+  render();
+}
+
+function applyClass(btn){
+  document.querySelectorAll('[data-g="class"]').forEach(b=>{b.className='tog-btn'});
+  const v=btn.dataset.v;
+  btn.classList.add(`on-${v}`);
+  S.cls=v; render();
+}
+
+// ─── MOBILE CONTROL HANDLERS ─────────────────────────────────────────────
+function mMetric(btn){
+  document.querySelectorAll('#m-metric .mt-btn').forEach(b=>{b.className='mt-btn'});
+  btn.classList.add('on');
+  // sync desktop
+  document.querySelectorAll('[data-g="metric"]').forEach(b=>{b.className='tog-btn';if(b.dataset.v===btn.dataset.v)b.classList.add('on')});
+  S.metric=btn.dataset.v; render();
+}
+
+function mLayer(btn){
+  btn.classList.toggle('on');
+  if(btn.dataset.layer==='heat') S.heat=btn.classList.contains('on');
+  else S.pins=btn.classList.contains('on');
+  render();
+}
+
+function mClass(btn){
+  document.querySelectorAll('#m-class .mt-btn').forEach(b=>{b.className='mt-btn'});
+  const v=btn.dataset.v;
+  btn.classList.add(`on-${v}`);
+  // sync desktop
+  document.querySelectorAll('[data-g="class"]').forEach(b=>{b.className='tog-btn';if(b.dataset.v===v)b.classList.add(`on-${v}`)});
+  S.cls=v; render();
+}
+
+// ─── SHEET MANAGER ───────────────────────────────────────────────────────
+let curSheet=null;
+function openSheet(name){
+  if(curSheet===name){closeSheet();return}
+  closeSheet(false);
+  document.getElementById(`sheet-${name}`).classList.add('open');
+  document.getElementById('overlay').classList.add('open');
+  curSheet=name;
+  document.querySelectorAll('.bn-btn').forEach(b=>b.classList.remove('on'));
+  const bb=document.getElementById(`bn-${name}`);
+  if(bb) bb.classList.add('on');
+  document.getElementById('bn-map').classList.remove('on');
+}
+function closeSheet(nav=true){
+  ['ctrl','list','stats'].forEach(n=>{const e=document.getElementById(`sheet-${n}`);if(e)e.classList.remove('open')});
+  document.getElementById('overlay').classList.remove('open');
+  curSheet=null;
+  if(nav){document.querySelectorAll('.bn-btn').forEach(b=>b.classList.remove('on'));document.getElementById('bn-map').classList.add('on')}
+}
+function showMap(){closeSheet();document.querySelectorAll('.bn-btn').forEach(b=>b.classList.remove('on'));document.getElementById('bn-map').classList.add('on')}
+
+window.addEventListener('resize',()=>map.invalidateSize());
+map.on('popupopen',()=>setTimeout(()=>map.invalidateSize(),100));
+
+// ─── INIT ─────────────────────────────────────────────────────────────────
+render();
+</script>
+
+<!-- DATA IMPORT MODAL -->
+<div id="import-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:2000;align-items:center;justify-content:center">
+  <div style="background:#0e1628;border:1px solid #1e2d50;border-radius:16px;padding:24px;width:90%;max-width:480px;max-height:85vh;overflow-y:auto;position:relative">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <div style="font-size:15px;font-weight:700;color:#e0eaff">📥 Import Monthly Data</div>
+      <button onclick="closeImport()" style="background:none;border:none;color:#5a7099;font-size:20px;cursor:pointer">✕</button>
+    </div>
+
+    <div style="margin-bottom:14px">
+      <div style="font-family:monospace;font-size:9px;color:#5a7099;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px">Step 1 — Select Month</div>
+      <select id="imp-month" style="background:#121e38;border:1px solid #1e2d50;color:#e0eaff;border-radius:6px;padding:8px 12px;font-size:13px;width:100%;cursor:pointer">
+        <option value="0">January</option><option value="1">February</option><option value="2">March</option>
+        <option value="3">April</option><option value="4">May</option><option value="5">June</option>
+        <option value="6">July</option><option value="7">August</option><option value="8">September</option>
+        <option value="9">October</option><option value="10">November</option><option value="11">December</option>
+      </select>
+    </div>
+
+    <div style="margin-bottom:14px">
+      <div style="font-family:monospace;font-size:9px;color:#5a7099;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px">Step 2 — Select Year</div>
+      <select id="imp-year" style="background:#121e38;border:1px solid #1e2d50;color:#e0eaff;border-radius:6px;padding:8px 12px;font-size:13px;width:100%;cursor:pointer">
+        <option value="2026">2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option>
+      </select>
+    </div>
+
+    <div style="margin-bottom:14px">
+      <div style="font-family:monospace;font-size:9px;color:#5a7099;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px">Step 3 — Paste CSV Data</div>
+      <div style="font-size:11px;color:#5a7099;margin-bottom:7px;line-height:1.5">Format: <span style="color:#00e5ff;font-family:monospace">account_number, exported_kwh, used_kwh, rec_kwh</span><br>One row per end-user. Header row optional.</div>
+      <textarea id="imp-csv" rows="8" placeholder="04-0415-0627, 818, 391, 1208&#10;04-0413-0680, 32, 290, 84.9&#10;..." style="background:#060c1a;border:1px solid #1e2d50;color:#e0eaff;border-radius:6px;padding:10px 12px;font-size:12px;font-family:monospace;width:100%;resize:vertical;outline:none;line-height:1.6"></textarea>
+    </div>
+
+    <div style="margin-bottom:14px">
+      <div style="font-family:monospace;font-size:9px;color:#5a7099;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px">— or — Upload CSV File</div>
+      <label style="display:flex;align-items:center;gap:10px;background:#121e38;border:1px solid #1e2d50;border-radius:6px;padding:10px 14px;cursor:pointer">
+        <span style="font-size:18px">📄</span>
+        <span style="font-size:12px;color:#5a7099">Click to upload .csv file</span>
+        <input type="file" accept=".csv,.txt" id="imp-file" style="display:none" onchange="loadCSVFile(this)">
+      </label>
+    </div>
+
+    <div id="imp-preview" style="display:none;margin-bottom:14px">
+      <div style="font-family:monospace;font-size:9px;color:#5a7099;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px">Preview — Matched Records</div>
+      <div id="imp-preview-body" style="background:#060c1a;border:1px solid #1e2d50;border-radius:6px;padding:10px 12px;max-height:140px;overflow-y:auto;font-size:11px;font-family:monospace;line-height:1.8"></div>
+    </div>
+
+    <div style="display:flex;gap:8px">
+      <button onclick="previewImport()" style="flex:1;padding:11px;border-radius:8px;border:1px solid #1e2d50;background:#121e38;color:#e0eaff;font-size:13px;font-weight:600;cursor:pointer">Preview</button>
+      <button onclick="applyImport()" id="imp-apply-btn" disabled style="flex:1;padding:11px;border-radius:8px;border:none;background:#00e5ff;color:#0a0f1e;font-size:13px;font-weight:700;cursor:pointer;opacity:0.5">Apply Import</button>
+    </div>
+    <div id="imp-status" style="margin-top:10px;font-size:12px;color:#5a7099;text-align:center;min-height:18px"></div>
+  </div>
+</div>
+
+<script>
+// ─── SERVICE WORKER ───────────────────────────────────────────────────────
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js').catch(function(){});
+}
+
+// ─── IMPORT SYSTEM ────────────────────────────────────────────────────────
+let importMatches = [];
+
+function openImport(){
+  document.getElementById('import-overlay').style.display='flex';
+  importMatches=[];
+  document.getElementById('imp-preview').style.display='none';
+  document.getElementById('imp-apply-btn').disabled=true;
+  document.getElementById('imp-apply-btn').style.opacity='0.5';
+  document.getElementById('imp-status').textContent='';
+}
+function closeImport(){
+  document.getElementById('import-overlay').style.display='none';
+}
+
+function loadCSVFile(input){
+  const file=input.files[0];
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onload=function(e){document.getElementById('imp-csv').value=e.target.result};
+  reader.readAsText(file);
+}
+
+function previewImport(){
+  const raw=document.getElementById('imp-csv').value.trim();
+  if(!raw){document.getElementById('imp-status').textContent='Please paste CSV data or upload a file.';return}
+  const lines=raw.split('\n').filter(l=>l.trim());
+  importMatches=[];
+  const notFound=[];
+  const acctMap={};
+  DATA.forEach(c=>acctMap[c.account_number.trim()]=c);
+
+  lines.forEach(function(line){
+    const parts=line.split(',').map(s=>s.trim());
+    if(parts.length<2) return;
+    const acct=parts[0].replace(/['"]/g,'');
+    // Skip header row
+    if(acct.toLowerCase().includes('account')) return;
+    const exported=parseFloat(parts[1])||0;
+    const used=parseFloat(parts[2])||0;
+    const rec=parseFloat(parts[3])||0;
+    const c=acctMap[acct];
+    if(c){
+      importMatches.push({customer:c, exported, used, rec});
+    } else {
+      notFound.push(acct);
+    }
+  });
+
+  const month=parseInt(document.getElementById('imp-month').value);
+  const year=document.getElementById('imp-year').value;
+  const MA2=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  let html='<span style="color:#39ff14">✓ '+importMatches.length+' records matched for '+MA2[month]+' '+year+'</span>\n';
+  importMatches.forEach(function(m){
+    html+='<span style="color:#00e5ff">'+m.customer.account_number+'</span> '+m.customer.name.substring(0,28)+'  <span style="color:#39ff14">Exp:'+m.exported+'</span> Used:'+m.used+'\n';
+  });
+  if(notFound.length){
+    html+='\n<span style="color:#ff6b35">⚠ '+notFound.length+' account(s) not found: '+notFound.slice(0,5).join(', ')+(notFound.length>5?'...':'')+'</span>';
+  }
+
+  document.getElementById('imp-preview-body').innerHTML='<pre style="white-space:pre-wrap;margin:0">'+html+'</pre>';
+  document.getElementById('imp-preview').style.display='block';
+
+  if(importMatches.length>0){
+    document.getElementById('imp-apply-btn').disabled=false;
+    document.getElementById('imp-apply-btn').style.opacity='1';
+    document.getElementById('imp-status').textContent='';
+  } else {
+    document.getElementById('imp-status').textContent='No matching accounts found. Check your account numbers.';
+  }
+}
+
+function applyImport(){
+  if(!importMatches.length) return;
+  const month=parseInt(document.getElementById('imp-month').value);
+  const year=document.getElementById('imp-year').value;
+  const MA2=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  importMatches.forEach(function(m){
+    m.customer.monthly[month]={exported:m.exported, used:m.used, rec:m.rec};
+  });
+
+  // Update year label in header if needed
+  const titleEl=document.querySelector('.hdr-title');
+  if(titleEl) titleEl.textContent='LEYECO IV — Net Metering Heat Map '+year;
+
+  // Update month dropdowns to add new month if not already there
+  updateMonthDropdowns(month, year);
+
+  // Save to localStorage as backup
+  try{ localStorage.setItem('leyeco_data_'+year, JSON.stringify(DATA)); }catch(e){}
+
+  document.getElementById('imp-status').textContent='✓ '+importMatches.length+' records updated for '+MA2[month]+' '+year+'!';
+  document.getElementById('imp-status').style.color='#39ff14';
+
+  // Re-render map
+  render();
+
+  setTimeout(function(){
+    closeImport();
+    document.getElementById('imp-status').style.color='#5a7099';
+  }, 1800);
+}
+
+function updateMonthDropdowns(monthIdx, year){
+  const MA2=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const label=MA2[monthIdx]+' '+year;
+  const val=String(monthIdx);
+  document.querySelectorAll('select[onchange*="applyMonth"], select[onchange*="syncDesktopMonth"]').forEach(function(sel){
+    let found=false;
+    for(let i=0;i<sel.options.length;i++){
+      if(sel.options[i].value===val){found=true;break}
+    }
+    if(!found){
+      const opt=document.createElement('option');
+      opt.value=val; opt.textContent=label;
+      sel.appendChild(opt);
+    }
+  });
+}
+</script>
+
+</body>
+</html>
